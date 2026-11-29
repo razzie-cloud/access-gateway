@@ -194,7 +194,7 @@ func TestDeviceActionsEscapeNames(t *testing.T) {
 	}))
 	body := page.String()
 	assert.NotContains(t, body, "<script>")
-	assert.Contains(t, body, `data-device-name="Laptop &#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"`)
+	assert.Contains(t, body, `data-description="Remove Laptop &#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt; from your registered devices?"`)
 	assert.Contains(t, body, `value="Laptop &#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"`)
 	assert.Contains(t, body, `aria-label="Rename Laptop &#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"`)
 	assert.Contains(t, body, `name="device_id" value="42"`)

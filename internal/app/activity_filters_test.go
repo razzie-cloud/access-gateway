@@ -21,7 +21,7 @@ func TestActivityUserFilter(t *testing.T) {
 		{"", "Admin (you)", "Admin"}, {id.String(), "Admin (you)", "Admin"},
 		{other.String(), "all", "all"}, {"all", "All users", ""},
 	} {
-		f, err := newActivityUserFilter("devices", tc.value, actor, users)
+		f, err := newActivityUserFilter("", "devices", tc.value, actor, users)
 		require.NoError(t, err)
 		assert.Equal(t, tc.label, f.Label)
 		assert.True(t, f.includes(tc.username))
@@ -29,7 +29,7 @@ func TestActivityUserFilter(t *testing.T) {
 		require.Len(t, f.Options, 3)
 	}
 	for _, value := range []string{"Admin", "ALL", "not-a-uuid", uuid.NewString(), "<script>"} {
-		_, err := newActivityUserFilter("devices", value, actor, users)
+		_, err := newActivityUserFilter("", "devices", value, actor, users)
 		assert.ErrorIs(t, err, errActivityUserFilter)
 	}
 }
@@ -38,9 +38,9 @@ func TestFrontendActivityUserFilters(t *testing.T) {
 	id := uuid.New()
 	actor := User{ID: id[:], Username: "Admin", IsAdmin: true}
 	users := []adminUser{{User: actor, UUID: id.String()}, {User: User{Username: "<escaped>"}, UUID: uuid.NewString()}}
-	devices, err := newActivityUserFilter("devices", "", actor, users)
+	devices, err := newActivityUserFilter("", "devices", "", actor, users)
 	require.NoError(t, err)
-	sessions, err := newActivityUserFilter("sessions", "all", actor, users)
+	sessions, err := newActivityUserFilter("", "sessions", "all", actor, users)
 	require.NoError(t, err)
 	data := viewData{User: &actor, DevicesFilter: devices, SessionsFilter: sessions}
 	var html bytes.Buffer

@@ -6,11 +6,12 @@
 (async () => {
   const output = document.getElementById("results");
   const source = await (await fetch("../internal/web/static/app.js")).text();
+  const hungarian = await (await fetch("../internal/web/locale/hu.json")).json();
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
   const equal = (got, expected) => assert(JSON.stringify(got) === JSON.stringify(expected), `Expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
   const buffer = value => Uint8Array.from(atob(value), c => c.charCodeAt(0)).buffer;
 
-  function fixture({ mode = "register", invite = true, pathname = "/register", fail, missingKey = false, nullCredential = false, newUser = false, linkLogin = false, noPublicKey = false, home = "" } = {}) {
+  function fixture({ mode = "register", invite = true, pathname = "/register", fail, missingKey = false, nullCredential = false, newUser = false, linkLogin = false, noPublicKey = false, home = "", locale = "en" } = {}) {
     const events = {}, calls = [], prompts = [], navigations = [], refreshes = [];
     const message = { textContent: "" }, button = { disabled: false, textContent: "Create passkey" };
     const inputs = Object.fromEntries(Object.entries({ username: "untrusted-form-name", deviceName: "Phone", token: "bootstrap-secret", linkToken: "" }).map(([name, value]) => [name, { name, value, disabled: false }]));
@@ -29,7 +30,7 @@
       getAttribute: name => attributes.get(name), removeAttribute: name => attributes.delete(name),
     };
     const mockDocument = {
-      body: {}, addEventListener: (name, callback) => { events[name] = callback; },
+      body: { dataset: { messages: JSON.stringify({ text: locale === "hu" ? hungarian : {} }) } }, addEventListener: (name, callback) => { events[name] = callback; },
       getElementById: id => id === "status" ? message : id === "link-token" && invite ? inputs.linkToken : id === "invitation-username" ? usernameLabel : id === "enrollment-description" ? description : id === "registration-help" ? help : id === "registration-choices" && invite ? choices : id === "enrollment-options" && invite ? options : null,
       querySelector: selector => selector === 'meta[name="login-destination"]' ? { content: home } : button,
     };
@@ -165,6 +166,15 @@
       equal(test.message.textContent, "Signed in.");
       equal(test.refreshes, ["reloadState"]);
     },
+    async "Hungarian status text survives a canceled post-enrollment login"() {
+      const test = fixture({ locale: "hu", fail: "prompt" });
+      await test.submit();
+      assert(test.message.textContent.startsWith("A jelkulcs regisztrálva."), "Explain durable registration in Hungarian");
+      assert(!test.message.textContent.includes("Canceled"), "Browser diagnostics must stay out of status text");
+      equal(test.button.textContent, "Bejelentkezés az új jelkulccsal");
+      await test.submit();
+      equal(test.navigations, ["/"]);
+    },
     async "bootstrap resumes pending SSO after signing in"() {
       const test = fixture({ invite: false, pathname: "/auth/authorize" });
       await test.submit();
@@ -197,7 +207,7 @@
       equal(paths(test), registrationAndLogin.slice(0, 2));
       equal(test.navigations, []);
       equal(test.inputs.linkToken.value, "a".repeat(64));
-      equal(test.message.textContent, "simulated failure");
+      equal(test.message.textContent, "The request failed. Please try again.");
       assert(!test.inputs.deviceName.disabled && !test.inputs.linkToken.disabled, "Registration remains retryable");
     },
     async "missing new passkey never opens an unrestricted assertion"() {

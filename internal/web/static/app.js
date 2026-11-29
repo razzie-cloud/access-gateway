@@ -1,6 +1,24 @@
 "use strict";
 
 // HTMX owns account views and forms. WebAuthn requires this small browser API bridge.
+const { text: messages = {}, errors: apiErrors = {} } = JSON.parse(document.body.dataset?.messages || "{}");
+const message = (source, values) => {
+  const translated = messages[source] || source;
+  return values ? translated.replace(/\{([a-z]+)\}/g, (placeholder, name) => values[name] ?? placeholder) : translated;
+};
+class UserFeedback extends Error {}
+function errorMessage(error) {
+  if (error instanceof UserFeedback) return error.message;
+  switch (error?.name) {
+    case "NotAllowedError":
+    case "AbortError":
+      return message("The passkey prompt closed or timed out. Try again.");
+    case "InvalidStateError":
+      return message("This authenticator already has a passkey for the account.");
+    default:
+      return message("The request failed. Please try again.");
+  }
+}
 const status = (message) => { document.getElementById("status").textContent = message; };
 const decode = (value) => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=")), c => c.charCodeAt(0)).buffer;
 const encode = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -14,18 +32,27 @@ document.addEventListener("click", async event => {
   const feedback = result.querySelector("[data-copy-feedback]");
   try {
     await navigator.clipboard.writeText(input.value);
-    feedback.textContent = "Registration link copied.";
+    feedback.textContent = message("Registration link copied.");
   } catch {
     input.focus();
     input.select();
-    feedback.textContent = "Unable to copy automatically. Copy the selected link manually.";
+    feedback.textContent = message("Unable to copy automatically. Copy the selected link manually.");
   }
 });
 
 async function api(path, body) {
-  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(body) });
+  let response;
+  try {
+    response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    throw new UserFeedback(message("Unable to reach the gateway. Please try again."));
+  }
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Request failed");
+  if (!response.ok) {
+    const failure = data?.error;
+    const feedback = typeof failure === "string" && Object.hasOwn(apiErrors, failure) ? apiErrors[failure] : message("The request failed. Please try again.");
+    throw new UserFeedback(feedback);
+  }
   return data;
 }
 
@@ -41,12 +68,12 @@ function applyInvitation(details) {
   const choices = document.getElementById("registration-choices");
   if (choices) choices.hidden = details.newUser;
   if (details.newUser) {
-    document.getElementById("enrollment-description").textContent = "Choose your username and create your first passkey to join Razzie Cloud.";
-    document.getElementById("registration-help").textContent = "Your first passkey is required to create an account. One-time login is available for existing accounts.";
+    document.getElementById("enrollment-description").textContent = message("Choose your username and create your first passkey to join Razzie Cloud.");
+    document.getElementById("registration-help").textContent = message("Your first passkey is required to create an account. One-time login is available for existing accounts.");
   }
 }
 function prepareInvitation() {
-  if (!/^[a-f0-9]{64}$/.test(tokenInput.value)) return Promise.reject(new Error("Open a complete registration link, or ask for a new one."));
+  if (!/^[a-f0-9]{64}$/.test(tokenInput.value)) return Promise.reject(new UserFeedback(message("Open a complete registration link, or ask for a new one.")));
   if (!invitationReady) {
     invitationReady = api("/api/register/link", { linkToken: tokenInput.value }).catch(error => {
       invitationReady = null;
@@ -65,22 +92,22 @@ document.addEventListener("htmx:afterSwap", async event => {
     const options = document.getElementById("enrollment-options");
     if (details.newUser && options.dataset.registrationMode === "login") {
       document.getElementById("registration-choices").hidden = true;
-      status("Create your first passkey to set up your account.");
+      status(message("Create your first passkey to set up your account."));
       return;
     }
     document.getElementById("registration-submit").disabled = false;
     status("");
     (document.getElementById("device-name") || document.getElementById("registration-submit")).focus();
-  } catch (error) { status(error.message); }
+  } catch (error) { status(errorMessage(error)); }
 });
 if (tokenInput) {
   tokenInput.value = location.hash.slice(1);
   history.replaceState(null, "", location.pathname);
   if (!/^[a-f0-9]{64}$/.test(tokenInput.value)) {
     document.querySelector("#device-registration button").disabled = true;
-    status("Open a complete registration link, or ask for a new one.");
+    status(message("Open a complete registration link, or ask for a new one."));
   } else {
-    prepareInvitation().catch(error => status(error.message)).finally(() => {
+    prepareInvitation().catch(error => status(errorMessage(error))).finally(() => {
       document.querySelector("#device-registration button").disabled = false;
     });
   }
@@ -97,11 +124,11 @@ async function passkeyCeremony(mode, body, credentialID) {
     // Prove possession of the passkey just enrolled, even on a browser that
     // already has other passkeys. Never fall back to an empty allowlist.
     options.publicKey.allowCredentials = (options.publicKey.allowCredentials || []).filter(c => encode(c.id) === credentialID);
-    if (!options.publicKey.allowCredentials.length) throw new Error("The new passkey is unavailable. Open the account page to sign in.");
+    if (!options.publicKey.allowCredentials.length) throw new UserFeedback(message("The new passkey is unavailable. Open the account page to sign in."));
   }
-  status(mode === "register" ? "Complete the passkey prompt on your device." : "Complete the passkey prompt to sign in.");
+  status(mode === "register" ? message("Complete the passkey prompt on your device.") : message("Complete the passkey prompt to sign in."));
   const credential = mode === "register" ? await navigator.credentials.create(options) : await navigator.credentials.get(options);
-  if (!credential) throw new Error("No credential was returned. You can try again.");
+  if (!credential) throw new UserFeedback(message("No credential was returned. You can try again."));
   const response = { clientDataJSON: encode(credential.response.clientDataJSON) };
   if (mode === "register") response.attestationObject = encode(credential.response.attestationObject);
   else {
@@ -130,13 +157,13 @@ document.addEventListener("submit", async (event) => {
     const linkLogin = tokenInput && document.getElementById("enrollment-options")?.dataset.registrationMode === "login";
     if (linkLogin) {
       const details = await prepareInvitation();
-      if (details.newUser) throw new Error("Create your first passkey to set up your account.");
+      if (details.newUser) throw new UserFeedback(message("Create your first passkey to set up your account."));
       await api("/api/login/link", { linkToken: tokenInput.value });
       tokenInput.value = "";
       location.replace(loginDestination || "/");
       return;
     }
-    if (!window.PublicKeyCredential) throw new Error("Passkeys require a supported browser and HTTPS (or localhost).");
+    if (!window.PublicKeyCredential) throw new UserFeedback(message("Passkeys require a supported browser and HTTPS (or localhost)."));
     const mode = form.dataset.webauthn;
     if (!pendingSignIns.has(form)) {
       if (tokenInput) await prepareInvitation();
@@ -149,7 +176,7 @@ document.addEventListener("submit", async (event) => {
           if (input) input.value = "";
         }
         for (const input of form.querySelectorAll("input, select, textarea")) input.disabled = true;
-        button.textContent = "Sign in with your new passkey";
+        button.textContent = message("Sign in with your new passkey");
         if (choices) choices.hidden = true;
       }
     }
@@ -164,11 +191,12 @@ document.addEventListener("submit", async (event) => {
       location.replace(loginDestination || "/");
       return;
     }
-    status("Signed in.");
+    status(message("Signed in."));
     pendingSignIns.delete(form);
     htmx.trigger(document.body, "reloadState");
   } catch (error) {
-    status(pendingSignIns.has(form) ? `Passkey registered. Sign-in did not complete: ${error.message} Choose “Sign in with your new passkey” to retry.` : error.message);
+    const failure = errorMessage(error);
+    status(pendingSignIns.has(form) ? message("Passkey registered. Sign-in did not complete: {error} Choose “Sign in with your new passkey” to retry.", { error: failure }) : failure);
   }
   finally {
     button.disabled = false;
@@ -188,8 +216,8 @@ document.addEventListener("htmx:beforeSwap", (event) => {
     event.detail.isError = false;
   }
 });
-document.addEventListener("htmx:responseError", () => status("The request failed. Please try again."));
-document.addEventListener("htmx:sendError", () => status("Unable to reach the gateway. Please try again."));
+document.addEventListener("htmx:responseError", () => status(message("The request failed. Please try again.")));
+document.addEventListener("htmx:sendError", () => status(message("Unable to reach the gateway. Please try again.")));
 
 // Replacing a panel removes its focused Refresh button. Restore keyboard focus
 // without moving the page or taking focus back after the user moves elsewhere.
@@ -275,7 +303,7 @@ document.addEventListener("htmx:afterSettle", event => {
     if (!dialog) return;
     event.preventDefault();
     confirmation = { form, issue: event.detail.issueRequest };
-    dialog.querySelector("[data-remove-device-name]").textContent = form.dataset.deviceName;
+    dialog.querySelector("#delete-device-description").textContent = form.dataset.description;
     dialog.showModal();
     dialog.querySelector("[data-cancel-device-delete]").focus();
   });
@@ -357,10 +385,7 @@ document.addEventListener("htmx:afterSettle", event => {
     if (!dialog) return; // Retain HTMX's built-in confirmation fallback.
     event.preventDefault();
     confirmation = { form, issue: event.detail.issueRequest };
-    dialog.querySelector("[data-delete-device]").textContent = form.dataset.deviceName;
-    dialog.querySelector("[data-delete-account]").textContent = form.dataset.username;
-    const count = Number(form.dataset.appCount);
-    dialog.querySelector("[data-delete-apps]").textContent = count ? `all ${count} of its app sessions` : "the gateway login";
+    dialog.querySelector("#delete-session-description").textContent = form.dataset.description;
     dialog.showModal();
     dialog.querySelector("[data-cancel-session-delete]").focus();
   });
@@ -409,7 +434,7 @@ document.addEventListener("htmx:afterSettle", event => {
     if (!dialog) return;
     event.preventDefault();
     confirmation = { form, issue: event.detail.issueRequest };
-    dialog.querySelector("[data-disable-username]").textContent = form.dataset.username;
+    dialog.querySelector("#disable-user-description").textContent = form.dataset.description;
     dialog.showModal();
     dialog.querySelector("[data-cancel-disable-user]").focus();
   });
@@ -452,7 +477,7 @@ document.addEventListener("htmx:afterSettle", event => {
     const node = document.createElement("p");
     node.className = "notice";
     node.setAttribute("role", "alert");
-    node.textContent = "Unable to reach the gateway. Refresh Users to check their current state before retrying.";
+    node.textContent = message("Unable to reach the gateway. Refresh Users to check their current state before retrying.");
     document.getElementById("users-feedback")?.replaceChildren(node);
   });
   document.addEventListener("htmx:afterRequest", event => {

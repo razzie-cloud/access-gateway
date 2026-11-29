@@ -22,6 +22,7 @@ import (
 var templates = template.Must(template.ParseFS(web.Assets, "templates.html"))
 
 type viewData struct {
+	web.Language
 	UsersMessage      string
 	UsersError        string
 	HeaderFragment    bool
@@ -39,7 +40,7 @@ type viewData struct {
 	Message           string
 	Link              string
 	QR                template.URL
-	Expires           string
+	Expires           time.Time
 	AdminUsers        []adminUser
 	Sessions          []sessionView
 	Devices           []deviceView
@@ -69,6 +70,7 @@ func (s *Server) handleRegistrationOptions(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, data viewData) {
+	data.Language = requestLanguage(r)
 	if s.cfg.HomeOrigin != "" {
 		data.LoginDestination = strings.TrimRight(s.cfg.HomeOrigin, "/") + "/"
 	}
@@ -93,6 +95,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Referrer-Policy", "same-origin")
+	setLanguageHeader(w, data.Language)
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
 }
@@ -314,7 +317,7 @@ func (s *Server) handleCreateLink(w http.ResponseWriter, r *http.Request) {
 	}
 	logging.For(r.Context()).Info("Registration link issued", "event", "registration_link.issued", "actor_user_id", userID(actor.ID), "target_user_id", userID(user.ID), "new_user", newUser, "expires_at", expires.UTC())
 	// QR bytes come from our encoder, never from user-supplied HTML or URLs.
-	s.render(w, r, 200, "link", viewData{User: &user, NewUser: newUser, Link: link, QR: template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(png)), Expires: expires.UTC().Format(time.RFC1123)})
+	s.render(w, r, 200, "link", viewData{User: &user, NewUser: newUser, Link: link, QR: template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(png)), Expires: expires})
 }
 
 func (s *Server) handleUILogout(w http.ResponseWriter, r *http.Request) {

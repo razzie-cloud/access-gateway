@@ -154,6 +154,7 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, status int, 
 	}
 	name := "error-page"
 	data := viewData{
+		Language:      requestLanguage(r),
 		GatewayOrigin: strings.TrimRight(s.cfg.Origin, "/"),
 		LandingOrigin: strings.TrimRight(s.cfg.LandingOrigin, "/"),
 		Failure:       errorPageFor(status, message), Error: message,
@@ -187,11 +188,12 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, status int, 
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src "+origin+"; img-src "+origin+"; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 	}
 	var buf bytes.Buffer
+	setLanguageHeader(w, data.Language)
 	if err := templates.ExecuteTemplate(&buf, name, data); err != nil {
 		logging.Fields(r.Context(), "template", name)
 		logging.Fail(r.Context(), slog.LevelError, "render_template", err)
 		// Last resort if the error template itself fails; do not recurse.
-		http.Error(w, "Unable to render page", http.StatusInternalServerError)
+		http.Error(w, data.T("Unable to render page"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

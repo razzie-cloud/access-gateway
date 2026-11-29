@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/razzie-cloud/access-gateway/internal/logging"
+	"github.com/razzie-cloud/access-gateway/internal/web"
 )
 
 var errActivityUserFilter = errors.New("invalid activity user filter")
@@ -21,12 +22,13 @@ type activityUserOption struct {
 }
 
 type activityUserFilter struct {
+	web.Language
 	Panel, Value, Label string
 	Options             []activityUserOption
 	username            string // Empty only for the explicit all-users selection.
 }
 
-func newActivityUserFilter(panel, value string, actor User, users []adminUser) (*activityUserFilter, error) {
+func newActivityUserFilter(locale web.Language, panel, value string, actor User, users []adminUser) (*activityUserFilter, error) {
 	if value == "" {
 		id, err := uuid.FromBytes(actor.ID)
 		if err != nil {
@@ -34,11 +36,11 @@ func newActivityUserFilter(panel, value string, actor User, users []adminUser) (
 		}
 		value = id.String()
 	}
-	filter := &activityUserFilter{Panel: panel, Value: value, Options: []activityUserOption{{Value: "all", Label: "All users"}}}
+	filter := &activityUserFilter{Language: locale, Panel: panel, Value: value, Options: []activityUserOption{{Value: "all", Label: locale.T("All users")}}}
 	for _, user := range users {
 		label := user.Username
 		if user.Username == actor.Username {
-			label += " (you)"
+			label = locale.T("%s (you)", label)
 		}
 		filter.Options = append(filter.Options, activityUserOption{Value: user.UUID, Label: label})
 		if user.UUID == value {
@@ -46,7 +48,7 @@ func newActivityUserFilter(panel, value string, actor User, users []adminUser) (
 		}
 	}
 	if value == "all" {
-		filter.Label = "All users"
+		filter.Label = filter.Options[0].Label
 	}
 	if filter.Label == "" {
 		return nil, errActivityUserFilter
@@ -84,6 +86,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) activity(r *http.Request, actor User) (viewData, error) {
 	data := viewData{User: &actor}
+	locale := requestLanguage(r)
 	if actor.IsAdmin {
 		users, err := s.listUsers(r.Context())
 		if err != nil {
@@ -96,11 +99,11 @@ func (s *Server) activity(r *http.Request, actor User) (viewData, error) {
 			}
 			data.AdminUsers = append(data.AdminUsers, adminUser{User: user, UUID: id.String()})
 		}
-		data.DevicesFilter, err = newActivityUserFilter("devices", r.FormValue("devices_user"), actor, data.AdminUsers)
+		data.DevicesFilter, err = newActivityUserFilter(locale, "devices", r.FormValue("devices_user"), actor, data.AdminUsers)
 		if err != nil {
 			return data, err
 		}
-		data.SessionsFilter, err = newActivityUserFilter("sessions", r.FormValue("sessions_user"), actor, data.AdminUsers)
+		data.SessionsFilter, err = newActivityUserFilter(locale, "sessions", r.FormValue("sessions_user"), actor, data.AdminUsers)
 		if err != nil {
 			return data, err
 		}
@@ -120,9 +123,9 @@ func (s *Server) activity(r *http.Request, actor User) (viewData, error) {
 		if !actor.IsAdmin && session.Username != actor.Username {
 			continue
 		}
-		view := sessionView{sessionSummary: session, DeviceName: "Unknown device", Current: session.ID == currentID || session.ParentID == currentID}
+		view := sessionView{sessionSummary: session, DeviceName: locale.T("Unknown device"), Current: session.ID == currentID || session.ParentID == currentID}
 		if session.LinkLogin {
-			view.DeviceName = "One-time link login"
+			view.DeviceName = locale.T("One-time link login")
 		}
 		for i := range devices {
 			d := &devices[i]
