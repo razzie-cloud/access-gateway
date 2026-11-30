@@ -51,6 +51,8 @@ framework or a frontend build pipeline. The only custom JavaScript bridge is
 for browser WebAuthn APIs and status/HTMX integration.
 
 - `internal/web/templates.html`: Go html/template page and fragment definitions.
+- Successful public GET/HEAD bundled asset responses at `/static/*` can be cached
+  at ingress. Keep account HTML, assertion keys, and session routes out of that cache.
 - `internal/web/static/app.js`: WebAuthn bridge and HTMX error rendering.
 - Device rows use pencil-triggered inline PicoCSS grouped rename forms and trash
   actions with native confirmation. Keep Enter/Escape, cancel, focus return and
