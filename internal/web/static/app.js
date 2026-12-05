@@ -56,7 +56,7 @@ async function api(path, body) {
   return data;
 }
 
-// Tokens stay out of request URLs, access logs, referrers and HTMX history snapshots.
+// Keep the link available for browser handoff until successful consumption.
 const tokenInput = document.getElementById("link-token");
 let invitationReady;
 function applyInvitation(details) {
@@ -83,6 +83,11 @@ function prepareInvitation() {
   return invitationReady.then(details => { applyInvitation(details); return details; });
 }
 
+// HTMX normally includes the full page URL in this header.
+document.addEventListener("htmx:configRequest", event => {
+  if (tokenInput) delete event.detail.headers["HX-Current-URL"];
+});
+
 // HTMX swaps only the action controls. The surrounding form retains the token;
 // mode selection never consumes it or transmits it in a GET request.
 document.addEventListener("htmx:afterSwap", async event => {
@@ -101,8 +106,11 @@ document.addEventListener("htmx:afterSwap", async event => {
   } catch (error) { status(errorMessage(error)); }
 });
 if (tokenInput) {
-  tokenInput.value = location.hash.slice(1);
-  history.replaceState(null, "", location.pathname);
+  tokenInput.value = new URLSearchParams(location.search).get("token") ?? location.hash.slice(1);
+  // Upgrade previously issued fragment links so browser handoff works for them too.
+  if (!location.search && /^[a-f0-9]{64}$/.test(tokenInput.value)) {
+    history.replaceState(null, "", location.pathname + "?token=" + tokenInput.value);
+  }
   if (!/^[a-f0-9]{64}$/.test(tokenInput.value)) {
     document.querySelector("#device-registration button").disabled = true;
     status(message("Open a complete registration link, or ask for a new one."));
@@ -160,6 +168,7 @@ document.addEventListener("submit", async (event) => {
       if (details.newUser) throw new UserFeedback(message("Create your first passkey to set up your account."));
       await api("/api/login/link", { linkToken: tokenInput.value });
       tokenInput.value = "";
+      history.replaceState(null, "", location.pathname);
       location.replace(loginDestination || "/");
       return;
     }
@@ -171,6 +180,7 @@ document.addEventListener("submit", async (event) => {
       if (mode === "register") {
         pendingSignIns.set(form, { username: completed.result.username, credentialID: completed.credentialID });
         // Enrollment is durable even if the following login is canceled.
+        if (tokenInput) history.replaceState(null, "", location.pathname);
         for (const name of ["linkToken", "token"]) {
           const input = form.elements.namedItem(name);
           if (input) input.value = "";

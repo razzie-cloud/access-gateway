@@ -269,9 +269,11 @@ func TestRenderedUIReferrerPolicy(t *testing.T) {
 	s := unitServer()
 	// /register renders without a database or authenticated session.
 	w := httptest.NewRecorder()
-	s.handler().ServeHTTP(w, httptest.NewRequest("GET", "/register", nil))
+	s.handler().ServeHTTP(w, httptest.NewRequest("GET", "/register?token=secret", nil))
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "same-origin", w.Result().Header.Get("Referrer-Policy"))
+	assert.Equal(t, "no-referrer", w.Result().Header.Get("Referrer-Policy"))
+	assert.Equal(t, "no-store", w.Result().Header.Get("Cache-Control"))
+	assert.NotContains(t, w.Body.String(), "secret")
 	assert.Contains(t, w.Body.String(), `id="device-registration"`)
 	// Successful fragments, including non-200 UI responses, override middleware.
 	s.mux.HandleFunc("/ui/test-render", func(w http.ResponseWriter, r *http.Request) {

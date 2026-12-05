@@ -63,8 +63,10 @@ The browser POSTs JSON `{"linkToken":"…"}` to `/api/login/link`; the account
 comes exclusively from the link. The endpoint rejects username/bootstrap
 overrides, expired/used links and new-user invitations. It shares the login
 request budget and requires the normal Origin and JSON content-type checks.
-The token stays in the fragment until the bridge removes it from browser history,
-then travels only in POST bodies, never URLs or HTMX mode requests.
+Links use `/register?token=…`. The token stays in the address bar until successful
+consumption so reloading or opening the page in an external browser retains it.
+Older `/register#…` links are upgraded by the bridge. APIs receive the token in
+JSON POST bodies; HTMX mode requests omit the token and `HX-Current-URL`.
 
 PostgreSQL locks the same link row as enrollment, rechecks unused state and
 expiry, and marks it used. Redis creates a fresh session while the lock is held;
@@ -151,7 +153,9 @@ regular users can only issue links for themselves. `POST /api/register/link`
 accepts JSON `linkToken` and returns only `newUser` for a valid, unused link.
 `POST /api/register/begin` accepts `username` with `linkToken` only for a new-user
 invitation. Username availability is checked before the passkey prompt and again
-at commit. Tokens stay in URL fragments and JSON POST bodies, never URL queries.
+at commit. Opening the registration page or inspecting a link does not consume it.
+After successful enrollment the bridge removes the token from the address bar,
+even if the separate sign-in step is canceled.
 
 ## Manage devices and sessions
 
@@ -497,7 +501,10 @@ Authentication protocol responses, including
 JSON, callbacks, redirects and standalone errors, use no-referrer. Rendered UI
 pages and fragments use `Referrer-Policy: same-origin` so native forms retain the
 browser-generated Origin while cross-origin requests disclose no Referer.
-Same-origin requests may include their source URL; keep callback URLs out of logs.
+Registration pages use `no-referrer` to keep query tokens out of resource and
+navigation referrers. Keep registration and callback query strings out of proxy
+access logs; Gateway request logs already omit URLs and queries.
+Same-origin requests from other UI pages may include their source URL.
 Simultaneous app sign-ins use separate state cookies.
 
 Redirects resume with GET; an unauthenticated POST body is not replayed. API and

@@ -146,7 +146,7 @@ func addUser(t *testing.T, s *Server, username string, admin bool) User {
 	return u
 }
 
-var linkPattern = regexp.MustCompile(`https://auth.example/register#([a-f0-9]{64})`)
+var linkPattern = regexp.MustCompile(`https://auth.example/register\?token=([a-f0-9]{64})`)
 
 func issueLink(t *testing.T, s *Server, actor, target string, minutes int) string {
 	t.Helper()

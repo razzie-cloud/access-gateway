@@ -140,9 +140,12 @@ absolute registration URLs from untrusted Host or forwarded headers.
   An explicitly empty username from an admin creates a new-user invitation;
   omitted usernames retain self-enrollment. Regular users cannot issue invitations.
   Generate the QR locally with go-qrcode; never send tokens to a QR service.
-- Registration links are `${ORIGIN}/register#${token}`. The browser reads the
-  fragment, removes it from history, and POSTs it as JSON `linkToken`. Never
-  move the bearer secret to a query string, access log, referrer, or HTMX history.
+- Registration links are `${ORIGIN}/register?token=${token}`. Keep the token in
+  the URL until consumption so browser handoff and reload retain the invitation.
+  The bridge also upgrades older fragment links. It POSTs JSON `linkToken`,
+  removes the URL token after consumption, and omits HX-Current-URL on enrollment
+  mode requests. Registration pages use no-referrer and no-store. Never log the
+  token/query or retain it in HTMX history; configure proxy logs accordingly.
 - Existing-account link begin derives the account exclusively from the token and
   rejects username or bootstrap-token overrides. New-user invitations accept a
   trimmed unique username, hold a fresh UUID only in the ceremony, and create a
@@ -277,7 +280,8 @@ absolute registration URLs from untrusted Host or forwarded headers.
   require application/json. Maintain these checks when adding mutation routes.
 - Responses use no-store, nosniff, and a self-only CSP (QR images allow data:).
   Rendered UI pages/fragments use same-origin referrer policy for native forms;
-  authentication protocol responses and standalone errors retain no-referrer.
+  registration pages, authentication protocol responses and standalone errors
+  retain no-referrer.
   Cookies are HttpOnly and Secure for HTTPS origins. Ceremony
   cookies are SameSite=Strict; gateway auth and app cookies use SameSite=Lax
   for top-level navigation between unrelated sites. POST Origin checks remain.

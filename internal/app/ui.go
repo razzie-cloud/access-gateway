@@ -54,8 +54,8 @@ type adminUser struct {
 	UUID string
 }
 
-// This endpoint renders controls only. Bearer tokens never travel in GETs or
-// HTMX requests; the bridge retains the fragment token in the surrounding form.
+// This endpoint renders controls only; the bridge retains the token in the
+// surrounding form without submitting it in HTMX mode requests.
 func (s *Server) handleRegistrationOptions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		s.methodNotAllowed(w, r, http.MethodGet)
@@ -95,6 +95,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Referrer-Policy", "same-origin")
+	if data.Invite {
+		w.Header().Set("Referrer-Policy", "no-referrer")
+	}
 	setLanguageHeader(w, data.Language)
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
@@ -301,7 +304,7 @@ func (s *Server) handleCreateLink(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, 500, "Unable to generate link")
 		return
 	}
-	link := strings.TrimRight(s.cfg.Origin, "/") + "/register#" + token
+	link := strings.TrimRight(s.cfg.Origin, "/") + "/register?token=" + url.QueryEscape(token)
 	png, err := qrcode.Encode(link, qrcode.Medium, 320)
 	if err != nil {
 		logging.Fail(r.Context(), slog.LevelError, "application", err)

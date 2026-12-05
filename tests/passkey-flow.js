@@ -11,7 +11,7 @@
   const equal = (got, expected) => assert(JSON.stringify(got) === JSON.stringify(expected), `Expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
   const buffer = value => Uint8Array.from(atob(value), c => c.charCodeAt(0)).buffer;
 
-  function fixture({ mode = "register", invite = true, pathname = "/register", fail, missingKey = false, nullCredential = false, newUser = false, linkLogin = false, noPublicKey = false, home = "", locale = "en" } = {}) {
+  function fixture({ mode = "register", invite = true, pathname = "/register", fail, missingKey = false, nullCredential = false, newUser = false, linkLogin = false, noPublicKey = false, home = "", locale = "en", search = "?token=" + "a".repeat(64), hash = "" } = {}) {
     const events = {}, calls = [], prompts = [], navigations = [], refreshes = [];
     const message = { textContent: "" }, button = { disabled: false, textContent: "Create passkey" };
     const inputs = Object.fromEntries(Object.entries({ username: "untrusted-form-name", deviceName: "Phone", token: "bootstrap-secret", linkToken: "" }).map(([name, value]) => [name, { name, value, disabled: false }]));
@@ -35,7 +35,7 @@
       querySelector: selector => selector === 'meta[name="login-destination"]' ? { content: home } : button,
     };
     const mockLocation = {
-      hash: "#" + "a".repeat(64), pathname,
+      hash, search, pathname,
       replace: value => navigations.push(value), reload: () => navigations.push("reload"),
     };
     let failure = fail;
@@ -67,6 +67,7 @@
           assert(Object.values(inputs).every(input => input.disabled), "Enrollment fields must not block login retry validation");
           equal(inputs.token.value, "");
           equal(inputs.linkToken.value, "");
+          if (invite) equal(mockLocation.search, "");
         }
         if (failure === "prompt") { failure = null; throw new Error("Canceled"); }
         if (nullCredential) return null;
@@ -75,11 +76,15 @@
     } };
     new Function("document", "window", "navigator", "location", "history", "fetch", "FormData", "htmx", source)(
       mockDocument, { PublicKeyCredential: noPublicKey ? undefined : function () {}, addEventListener() {} }, navigator, mockLocation,
-      { replaceState() {} }, mockFetch,
+      { replaceState: (_, __, value) => {
+        const url = new URL(value, "https://auth.example");
+        Object.assign(mockLocation, { pathname: url.pathname, search: url.search, hash: url.hash });
+      } }, mockFetch,
       class { constructor() { return Object.entries(inputs).filter(([, input]) => !input.disabled).map(([name, input]) => [name, input.value]); } },
       { trigger: (_, name) => refreshes.push(name) },
     );
-    return { calls, prompts, navigations, refreshes, message, button, inputs, attributes, usernameLabel, description, choices,
+    return { calls, prompts, navigations, refreshes, message, button, inputs, attributes, usernameLabel, description, choices, location: mockLocation,
+      configure: headers => events["htmx:configRequest"]({ detail: { headers } }),
       submit: () => events.submit({ target: { closest: () => form }, preventDefault() {} }),
     };
   }
@@ -87,6 +92,39 @@
   const paths = test => test.calls.map(call => call.path).filter(path => path !== "/api/register/link");
   const registrationAndLogin = ["/api/register/begin", "/api/register/finish", "/api/login/begin", "/api/login/finish"];
   const tests = {
+    async "invitation URL survives unsupported browsers and browser handoff"() {
+      const test = fixture({ newUser: true, noPublicKey: true });
+      // Invitation inspection finishes independently of the unsupported prompt.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      await test.submit();
+      equal(test.location.search, "?token=" + "a".repeat(64));
+      equal(test.inputs.linkToken.value, "a".repeat(64));
+      assert(!test.usernameLabel.hidden && !test.inputs.username.disabled, "Invitation requires a username");
+      const reopened = fixture({ newUser: true, search: test.location.search });
+      await reopened.submit();
+      equal(reopened.calls.find(call => call.path === "/api/register/begin").body.username, "untrusted-form-name");
+      equal(reopened.location.search, "");
+    },
+    async "legacy fragment links become query links before a failed passkey attempt"() {
+      const test = fixture({ search: "", hash: "#" + "a".repeat(64), fail: "/api/register/begin" });
+      await test.submit();
+      equal(test.location.search, "?token=" + "a".repeat(64));
+      equal(test.location.hash, "");
+    },
+    async "missing or invalid query tokens do not fall back to another invitation"() {
+      for (const search of ["", "?token=invalid", "?token="]) {
+        const test = fixture({ search, hash: search ? "#" + "a".repeat(64) : "" });
+        await test.submit();
+        equal(test.calls, []);
+        assert(test.message.textContent.includes("complete registration link"), "Incomplete link explains how to retry");
+      }
+    },
+    async "HTMX mode requests omit the page URL containing the token"() {
+      const test = fixture();
+      const headers = { "HX-Current-URL": "/register" + test.location.search, "HX-Request": "true" };
+      test.configure(headers);
+      equal(headers, { "HX-Request": "true" });
+    },
     async "direct passkey sign-in, bootstrap and invitations go home"() {
       const home = "https://home.example.com/";
       for (const options of [{ mode: "login", invite: false, pathname: "/" }, { invite: false, pathname: "/" }, { newUser: true }, { linkLogin: true, noPublicKey: true }]) {
