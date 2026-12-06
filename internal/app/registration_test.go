@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -19,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 	"github.com/pressly/goose/v3"
@@ -271,6 +274,43 @@ func TestPostgresSingleUseExpiryAndRollback(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, w.Code, "expired begin accepted")
 	w = request(s, "POST", "/api/register/begin", `{"linkToken":"invalid"}`, "")
 	assert.Equal(t, http.StatusForbidden, w.Code, "invalid token accepted")
+}
+
+func TestPostgresRegistrationPrefersMLDSAWithFallback(t *testing.T) {
+	want := []protocol.CredentialParameter{
+		{Type: protocol.PublicKeyCredentialType, Algorithm: webauthncose.AlgMLDSA44},
+		{Type: protocol.PublicKeyCredentialType, Algorithm: webauthncose.AlgMLDSA65},
+		{Type: protocol.PublicKeyCredentialType, Algorithm: webauthncose.AlgMLDSA87},
+		{Type: protocol.PublicKeyCredentialType, Algorithm: webauthncose.AlgEdDSA},
+		{Type: protocol.PublicKeyCredentialType, Algorithm: webauthncose.AlgES256},
+		{Type: protocol.PublicKeyCredentialType, Algorithm: webauthncose.AlgRS256},
+	}
+	for _, mode := range []string{"bootstrap", "invitation", "additional device"} {
+		t.Run(mode, func(t *testing.T) {
+			s := postgresServer(t)
+			require.NoError(t, s.setAppState(t.Context(), "bootstrap_token_sha256", hashToken("bootstrap")))
+			body := `{"username":"first","token":"bootstrap"}`
+			if mode != "bootstrap" {
+				addUser(t, s, "admin", true)
+			}
+			if mode == "invitation" {
+				token := issueLink(t, s, "admin", "", 60)
+				body = `{"username":"invited","linkToken":"` + token + `"}`
+			} else if mode == "additional device" {
+				token := issueLink(t, s, "admin", "admin", 60)
+				body = `{"linkToken":"` + token + `"}`
+			}
+			w := request(s, "POST", "/api/register/begin", body, "")
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			var creation protocol.CredentialCreation
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &creation))
+			assert.Equal(t, want, creation.Response.Parameters)
+			_, sd, ok, err := s.sessions.GetRegistration(t.Context(), w.Result().Cookies()[0].Value)
+			require.NoError(t, err)
+			require.True(t, ok)
+			assert.Equal(t, want, sd.CredParams, "finish must accept every offered algorithm")
+		})
+	}
 }
 
 func TestPostgresBootstrapRetryAndRace(t *testing.T) {

@@ -217,6 +217,7 @@ func (s *Server) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	opts, sd, err := s.wa.BeginRegistration(waUser,
+		webauthn.WithCredentialParameters(webauthn.CredentialParametersPQCRecommendedL3()),
 		webauthn.WithExclusions(exclusions),
 		webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired),
 		webauthn.WithExtensions(webauthn.WithExtensionCredProps()),

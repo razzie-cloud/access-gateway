@@ -46,6 +46,13 @@ Registration itself does not issue an authenticated session: a separate signed
 WebAuthn assertion must succeed through the normal login endpoints.
 Multiple devices can have separate passkeys.
 
+New passkeys prefer ML-DSA-44, ML-DSA-65 and ML-DSA-87, in that order, with
+EdDSA, ES256 and RS256 as fallbacks for browsers and authenticators without
+ML-DSA support. This applies to first-administrator setup, invitations and
+additional devices. The authenticator chooses a supported algorithm from the
+offered preference list; ML-DSA is preferred, not required. Existing passkeys
+keep their algorithm and remain usable; register a new passkey to use ML-DSA.
+
 ### Sign in once with a registration link
 
 For an existing account, the dropdown attached to **Create passkey on this
