@@ -271,6 +271,7 @@
   "Unable to update device": "Az eszközt nem sikerült frissíteni",
   "Unable to validate user": "A felhasználót nem sikerült ellenőrizni",
   "Unauthorized": "Hitelesítés szükséges",
+  "Unknown key type": "Ismeretlen kulcstípus",
   "Unknown device": "Ismeretlen eszköz",
   "Unsupported Media Type": "Nem támogatott tartalomformátum",
   "Use 1–64 letters (A–Z, a–z), digits, underscores, hyphens or periods.": "Használj 1–64 karaktert. Megengedettek a betűk (A–Z, a–z), a számjegyek, az aláhúzás, a kötőjel és a pont.",

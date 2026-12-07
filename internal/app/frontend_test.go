@@ -119,7 +119,7 @@ func TestFrontendProtectedActivityActions(t *testing.T) {
 	data := viewData{
 		User: &User{Username: "alice"},
 		Devices: []deviceView{
-			{ID: 1, Username: "alice", Name: "Current device", InUse: true, Current: true},
+			{ID: 1, Username: "alice", Name: "Current device", Algorithm: "ML-DSA-44", InUse: true, Current: true},
 			{ID: 2, Username: "alice", Name: "Offline device"},
 		},
 		Sessions: []sessionView{
@@ -142,6 +142,8 @@ func TestFrontendProtectedActivityActions(t *testing.T) {
 	}
 	assert.Contains(t, html, `hx-post="/ui/devices/rename"`)
 	assert.Contains(t, html, `id="delete-device-dialog"`)
+	assert.Contains(t, html, `>ML-DSA-44</span>`)
+	assert.Contains(t, html, `>Unknown key type</span>`)
 	assert.NotContains(t, html, `<summary>Manage</summary>`)
 	renames := regexp.MustCompile(`(?s)<form[^>]+hx-post="/ui/devices/rename"[^>]*>.*?</form>`).FindAllString(html, -1)
 	require.Len(t, renames, 2)

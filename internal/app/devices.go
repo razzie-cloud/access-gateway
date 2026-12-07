@@ -9,6 +9,9 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/fxamacker/cbor/v2"
+	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 )
 
 var errDeviceInUse = errors.New("device is in use")
@@ -17,6 +20,7 @@ type deviceView struct {
 	ID        int64
 	Username  string
 	Name      string
+	Algorithm string
 	CreatedAt time.Time
 	Current   bool
 	InUse     bool
@@ -44,7 +48,7 @@ func validSessionID(id string) bool {
 }
 
 func (s *Server) listDevices(ctx context.Context, actor User) ([]deviceView, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id,u.username,c.device_name,c.created_at
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id,u.username,c.device_name,c.created_at,c.credential_json
  FROM webauthn_credentials c JOIN users u ON u.id=c.user_id
  WHERE c.user_id=$1 OR $2 ORDER BY u.username,c.created_at,c.id`, actor.ID, actor.IsAdmin)
 	if err != nil {
@@ -55,13 +59,27 @@ func (s *Server) listDevices(ctx context.Context, actor User) ([]deviceView, err
 	for rows.Next() {
 		var d deviceView
 		var created int64
-		if err := rows.Scan(&d.ID, &d.Username, &d.Name, &created); err != nil {
+		var credentialJSON []byte
+		if err := rows.Scan(&d.ID, &d.Username, &d.Name, &created, &credentialJSON); err != nil {
 			return nil, err
 		}
+		d.Algorithm = credentialAlgorithm(credentialJSON)
 		d.CreatedAt = time.Unix(created, 0)
 		devices = append(devices, d)
 	}
 	return devices, rows.Err()
+}
+
+func credentialAlgorithm(data []byte) string {
+	credential, err := unmarshalCredential(data)
+	if err != nil {
+		return ""
+	}
+	var key webauthncose.PublicKeyData
+	if err := cbor.Unmarshal(credential.PublicKey, &key); err != nil || key.Algorithm == 0 {
+		return ""
+	}
+	return webauthncose.COSEAlgorithmIdentifier(key.Algorithm).String()
 }
 
 func (s *Server) renameDevice(ctx context.Context, actor User, id int64, name string) error {

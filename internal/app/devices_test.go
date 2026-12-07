@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/fxamacker/cbor/v2"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,6 +51,42 @@ func TestDeviceNameValidation(t *testing.T) {
 	} {
 		assert.Equal(t, tc.valid, validDeviceName(tc.name), "%q", tc.name)
 	}
+}
+
+func TestCredentialAlgorithm(t *testing.T) {
+	for _, tc := range []struct {
+		algorithm int64
+		label     string
+	}{
+		{-48, "ML-DSA-44"}, {-49, "ML-DSA-65"}, {-50, "ML-DSA-87"},
+		{-8, "EdDSA"}, {-7, "ES256"}, {-257, "RS256"}, {-999, "-999"}, {0, ""},
+	} {
+		key, err := cbor.Marshal(map[int]any{1: 7, 3: tc.algorithm})
+		require.NoError(t, err)
+		// Algorithm labels come from the key, including credentials without attestation metadata.
+		data, err := marshalCredential(&webauthn.Credential{PublicKey: key})
+		require.NoError(t, err)
+		assert.Equal(t, tc.label, credentialAlgorithm(data))
+	}
+	for _, data := range []string{`{`, `{}`, `{"publicKey":"/w=="}`, `{"publicKey":"oQECAw=="}`} {
+		assert.Empty(t, credentialAlgorithm([]byte(data)), data)
+	}
+}
+
+func TestPostgresDeviceAlgorithmLabel(t *testing.T) {
+	s := postgresServer(t)
+	alice := addUser(t, s, "alice", false)
+	signingDevice(t, s, alice)
+	addDevice(t, s, alice, "Legacy device")
+	devices, err := s.listDevices(t.Context(), alice)
+	require.NoError(t, err)
+	require.Len(t, devices, 2)
+	assert.Equal(t, "ES256", devices[0].Algorithm)
+	assert.Empty(t, devices[1].Algorithm)
+	w := request(s, "GET", "/ui/activity", "", "alice-session")
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), `>ES256</span>`)
+	assert.Contains(t, w.Body.String(), `>Unknown key type</span>`)
 }
 
 func TestActivityAndChangesRequireAuthenticationAndOrigin(t *testing.T) {

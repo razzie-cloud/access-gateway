@@ -52,6 +52,8 @@ ML-DSA support. This applies to first-administrator setup, invitations and
 additional devices. The authenticator chooses a supported algorithm from the
 offered preference list; ML-DSA is preferred, not required. Existing passkeys
 keep their algorithm and remain usable; register a new passkey to use ML-DSA.
+The Devices list labels each passkey with its stored key algorithm. Keys without
+readable algorithm information show **Unknown key type**.
 
 ### Sign in once with a registration link
 
