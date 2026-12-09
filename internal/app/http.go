@@ -35,6 +35,7 @@ func (s *Server) routes() {
 	handle("/ui/state", s.handleState)
 	handle("/ui/users", s.handleCreateUser)
 	handle("/ui/users/access", s.handleUserAccess)
+	handle("/ui/users/rename", s.handleRenameUser)
 	handle("/ui/admin", s.handleAdmin)
 	handle("/ui/activity", s.handleActivity)
 	handle("/ui/devices/rename", s.handleRenameDevice)

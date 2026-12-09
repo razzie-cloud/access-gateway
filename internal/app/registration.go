@@ -93,7 +93,7 @@ func (s *Server) completeRegistration(ctx context.Context, registration registra
 				}
 				return err
 			}
-		} else if err := lockEnabledUser(ctx, tx, registration.User.ID); err != nil {
+		} else if err := lockEnabledUser(ctx, tx, registration.User); err != nil {
 			if errors.Is(err, errUserDisabled) || errors.Is(err, sql.ErrNoRows) {
 				return errRegistrationUnavailable
 			}

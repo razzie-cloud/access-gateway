@@ -573,3 +573,63 @@ document.addEventListener("htmx:afterSettle", event => {
     });
   });
 })();
+
+// Delegate user editors so they work after account/activity swaps.
+(() => {
+  function cancel(row) {
+    if (row.querySelector("form").classList.contains("htmx-request")) return;
+    row.querySelector("form").reset();
+    row.hidden = true;
+    const edit = document.querySelector(`[data-edit-user="${row.id}"]`);
+    edit?.setAttribute("aria-expanded", "false");
+    edit?.focus();
+  }
+  document.addEventListener("click", event => {
+    const edit = event.target.closest("[data-edit-user]");
+    if (edit) {
+      const row = document.getElementById(edit.dataset.editUser);
+      edit.setAttribute("aria-expanded", "true");
+      row.hidden = false;
+      const input = row.querySelector('[name="username"]');
+      input.focus();
+      input.select();
+    }
+    const button = event.target.closest("[data-cancel-user-rename]");
+    if (button) cancel(button.closest(".user-rename-row"));
+  });
+  document.addEventListener("keydown", event => {
+    const row = event.target.closest(".user-rename-row");
+    if (event.key === "Escape" && row) {
+      event.preventDefault();
+      cancel(row);
+    }
+  });
+  const swaps = new WeakMap();
+  document.addEventListener("htmx:beforeSwap", event => {
+    if (!["activity-data", "users"].includes(event.detail.target.id) || !event.detail.shouldSwap) return;
+    const form = event.detail.requestConfig.elt.closest(".user-rename");
+    const saved = event.detail.xhr.status === 200 && form?.closest(".user-rename-row").id;
+    swaps.set(event.detail.xhr, {
+      saved,
+      drafts: [...document.querySelectorAll(".user-rename-row:not([hidden])")]
+        .filter(row => row.id !== saved)
+        .map(row => ({ id: row.id, value: row.querySelector('[name="username"]').value }))
+    });
+  });
+  document.addEventListener("htmx:afterSettle", event => {
+    const swap = swaps.get(event.detail.xhr);
+    swaps.delete(event.detail.xhr);
+    if (!swap) return;
+    for (const draft of swap.drafts) {
+      const row = document.getElementById(draft.id);
+      if (!row) continue;
+      row.hidden = false;
+      row.querySelector('[name="username"]').value = draft.value;
+      document.querySelector(`[data-edit-user="${row.id}"]`)?.setAttribute("aria-expanded", "true");
+    }
+    if (swap.saved && document.activeElement === document.body) {
+      document.querySelector(`[data-edit-user="${swap.saved}"]`)?.focus({ preventScroll: true });
+    }
+  });
+
+})();

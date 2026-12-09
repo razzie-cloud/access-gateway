@@ -658,3 +658,21 @@ capabilities and private health probes do not require identity assertions.
 Upgrade the gateway before enabling verification in consuming apps. Publish all
 updated service images before selecting their tags for Compose/Swarm rollout;
 source commits and parent pins alone do not update running containers.
+
+Administrators can rename users (including themselves or disabled accounts) with
+the pencil beside their name in Users. `POST /ui/users/rename` takes `user_id`
+(UUID) and `username`, using the same trimmed, case-insensitive uniqueness and
+1–64 ASCII username rules as account creation. Exact no-ops keep sessions;
+changes in capitalization count as renames. UUIDs, roles, access state, passkeys,
+app data and unused registration links are preserved. No schema migration is
+needed.
+
+A rename revokes the user's Gateway and connected app sessions before committing
+the new name, because sessions currently identify users by username. Failed
+cleanup aborts the rename; some sessions may already have been revoked. Name
+conflicts leave sessions intact. Login and enrollment completion check the current
+name under a shared user-row lock, so stale ceremonies must restart. An unused
+registration link can be reopened after a rename. Users sign in with the new name
+and their existing passkeys; the passkey provider may still display the old name.
+Self-renames return the signed-out account view. This requires all Gateway
+replicas to run the updated completion checks before renaming users.

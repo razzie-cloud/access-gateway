@@ -19,14 +19,16 @@ var (
 )
 
 // Authentication and enrollment hold a shared user-row lock until their writes
-// finish. Access changes lock the same row exclusively, so a concurrent login
-// either precedes the revocation sweep or sees the disabled state afterward.
-func lockEnabledUser(ctx context.Context, tx *sql.Tx, id []byte) error {
+// finish, checking the current spelling to reject pre-rename ceremonies.
+// Access changes lock the same row exclusively, so a concurrent login either
+// precedes the revocation sweep or sees the disabled state afterward.
+func lockEnabledUser(ctx context.Context, tx *sql.Tx, user User) error {
 	var disabled bool
-	if err := tx.QueryRowContext(ctx, `SELECT disabled FROM users WHERE id=$1 FOR SHARE`, id).Scan(&disabled); err != nil {
+	var username string
+	if err := tx.QueryRowContext(ctx, `SELECT disabled,username FROM users WHERE id=$1 FOR SHARE`, user.ID).Scan(&disabled, &username); err != nil {
 		return err
 	}
-	if disabled {
+	if disabled || username != user.Username {
 		return errUserDisabled
 	}
 	return nil

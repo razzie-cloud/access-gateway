@@ -105,7 +105,7 @@ func (s *Server) completeDeviceLogin(ctx context.Context, sid, token string, use
 		return false, err
 	}
 	defer tx.Rollback()
-	if err := lockEnabledUser(ctx, tx, user.ID); err != nil {
+	if err := lockEnabledUser(ctx, tx, user); err != nil {
 		return false, err
 	}
 	var deviceID int64

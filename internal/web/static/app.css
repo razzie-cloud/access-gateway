@@ -579,3 +579,15 @@ body:not(.error-page)>#main { flex: 1; display: flex; flex-direction: column; }
 .workspace > * { flex-shrink: 0; }
 .workspace > .workspace-footer { margin-top: auto; }
 @media (max-width: 760px) { .app-layout { grid-template-rows: auto 1fr; } }
+
+.user-name-line { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem; }
+.user-name-line span { min-width: 0; overflow-wrap: anywhere; }
+.user-name-line .device-edit .icon { width: 18px; height: 18px; }
+.user-rename-row[hidden] { display: none; }
+.user-rename { max-width: 40rem; }
+.user-rename [role="group"] { margin-bottom: .35rem; box-shadow: none; }
+.user-rename [role="group"]>* { height: 2.8rem; margin: 0; padding: .5rem .65rem; font-size: .85rem; }
+.user-rename input[name="username"] { min-width: 0; }
+.user-rename button { flex-shrink: 0; width: auto; }
+.user-rename label { font-size: .85rem; }
+.user-rename small { display: block; font-weight: normal; }

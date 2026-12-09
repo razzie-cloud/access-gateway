@@ -234,6 +234,11 @@ absolute registration URLs from untrusted Host or forwarded headers.
   sessions have LinkLogin=true and no device ID. App sessions inherit these
   through their parent. Legacy sessions remain usable with unknown
   devices. Removing an auth record revokes every app session derived from it.
+- Admin-only POST `/ui/users/rename` (`user_id`, `username`) preserves UUIDs and
+  passkeys, revokes old-name sessions before committing and aborts on cleanup
+  failure. Exact no-ops keep sessions. Authentication/enrollment completion checks
+  current spelling under the shared user-row lock; all replicas need these checks
+  before renames are used. Self-renames sign out. See docs/reference.md.
 - POST /ui/users: admin-only account creation (`username` form field); returns
   refreshed account HTML on success using HX-Retarget. Unique usernames return 409.
 - The Users table separates Name/UUID/Role/Enabled. Pico switches confirm

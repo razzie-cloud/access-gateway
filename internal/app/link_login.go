@@ -85,7 +85,7 @@ func (s *Server) completeLinkLogin(ctx context.Context, linkToken string) (strin
 	if used.Valid || expires <= time.Now().Unix() {
 		return "", User{}, errRegistrationUnavailable
 	}
-	if err := lockEnabledUser(ctx, tx, user.ID); err != nil {
+	if err := lockEnabledUser(ctx, tx, user); err != nil {
 		if errors.Is(err, errUserDisabled) || errors.Is(err, sql.ErrNoRows) {
 			return "", User{}, errRegistrationUnavailable
 		}
