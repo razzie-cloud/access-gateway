@@ -349,3 +349,12 @@ Broker discovery uses BROKER_TOKEN_FILE / --broker-token-file and optional
 BROKER_CA_FILE / --broker-ca-file. Discovery URLs carry only public client IDs.
 Keep internal/brokerdiscovery and its tests synchronized across first-party apps.
 Never log discovery URLs or raw HTTP errors; no authentication fallback is allowed.
+
+## Localization
+
+Every UI change must include English source messages and Hungarian catalog entries,
+including accessible labels, configured cards, browser copy and errors. Keep machine
+identifiers and user content literal. Catalog files are BCP 47 tags; adding a catalog
+registers its language automatically. Keep all catalogs' source keys and placeholders
+in sync. Run the module tests (including translation coverage) and the parent's
+`make test-localization`; inspect both languages/themes at mobile/tablet/desktop.
