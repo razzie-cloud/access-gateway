@@ -49,12 +49,13 @@ func run() error {
 		return err
 	}
 	defer s.Close()
-	stopEligibility, err := s.StartWatchtower(app.WatchtowerConfig{
-		Origin: cfg.WatchtowerOrigin, Subnet: cfg.WatchtowerSubnet,
-		TokenFile: cfg.WatchtowerTokenFile,
-	})
+	listeners, err := cfg.EligibilityListeners()
 	if err != nil {
-		return logging.Wrap("watchtower_eligibility", err)
+		return logging.Wrap("config", err)
+	}
+	stopEligibility, err := s.StartEligibility(listeners)
+	if err != nil {
+		return logging.Wrap("eligibility", err)
 	}
 	defer stopEligibility()
 

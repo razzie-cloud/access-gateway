@@ -18,6 +18,7 @@ func prepareConfig(t *testing.T, args ...string) {
 	t.Cleanup(func() { os.Args = originalArgs })
 	os.Args = append([]string{"access-gateway"}, args...)
 	for _, key := range []string{
+		"ELIGIBILITY_APPS", "WATCHTOWER_ORIGIN", "WATCHTOWER_ELIGIBILITY_SUBNET", "WATCHTOWER_ELIGIBILITY_TOKEN_FILE",
 		"BROKER_TOKEN_FILE", "BROKER_CA_FILE", "SERVICE_PORT", "HOME_ORIGIN", "LANDING_ORIGIN", "ORIGIN", "RP_ID", "RP_NAME", "FORWARD_AUTH_ORIGINS", "TRUSTED_PROXIES",
 		"POSTGRES_URI", "POSTGRES_URI_FROM", "POSTGRES_PASSWORD_FILE",
 		"REDIS_URI", "REDIS_URI_FROM", "REDIS_PASSWORD_FILE",
@@ -145,5 +146,27 @@ func TestLoadBrokerTokenAndTrustFlags(t *testing.T) {
 	t.Setenv("POSTGRES_URI", "postgres://u:p@db/gateway")
 	if _, err := Load(); err == nil {
 		t.Fatal("token option without discovery must fail")
+	}
+}
+
+func TestEligibilityListeners(t *testing.T) {
+	prepareConfig(t)
+	t.Setenv("POSTGRES_URI", "postgres://user:pass@localhost/gateway")
+	t.Setenv("WATCHTOWER_ORIGIN", "https://watchtower.example")
+	t.Setenv("WATCHTOWER_ELIGIBILITY_SUBNET", "10.0.0.0/28")
+	t.Setenv("WATCHTOWER_ELIGIBILITY_TOKEN_FILE", "/run/secrets/watchtower")
+	t.Setenv("ELIGIBILITY_APPS", `[{"name":"reports","origin":"https://reports.example","subnet":"10.0.1.0/28","port":9090,"token_file":"/run/secrets/reports"}]`)
+	cfg, err := Load()
+	require.NoError(t, err)
+	apps, err := cfg.EligibilityListeners()
+	require.NoError(t, err)
+	require.Equal(t, []EligibilityApp{
+		{Name: "reports", Origin: "https://reports.example", Subnet: "10.0.1.0/28", Port: 9090, TokenFile: "/run/secrets/reports"},
+		{Name: "watchtower", Origin: "https://watchtower.example", Subnet: "10.0.0.0/28", TokenFile: "/run/secrets/watchtower"},
+	}, apps)
+	for _, raw := range []string{"null", "[] []", `[{"port":65536}]`, `[{"token":"unexpected"}]`} {
+		cfg.EligibilityApps = raw
+		_, err := cfg.EligibilityListeners()
+		require.Error(t, err)
 	}
 }

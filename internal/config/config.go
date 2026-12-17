@@ -2,16 +2,19 @@ package config
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"github.com/razzie-cloud/access-gateway/internal/brokerdiscovery"
+	"io"
 	"net/url"
 	"os"
 	"strings"
 
 	"github.com/alexflint/go-arg"
+	"github.com/razzie-cloud/access-gateway/internal/brokerdiscovery"
 )
 
 type Config struct {
+	EligibilityApps      string `arg:"--eligibility-apps,env:ELIGIBILITY_APPS" help:"JSON array of private eligibility listeners"`
 	WatchtowerOrigin     string `arg:"--watchtower-origin,env:WATCHTOWER_ORIGIN"`
 	WatchtowerSubnet     string `arg:"--watchtower-eligibility-subnet,env:WATCHTOWER_ELIGIBILITY_SUBNET"`
 	WatchtowerTokenFile  string `arg:"--watchtower-eligibility-token-file,env:WATCHTOWER_ELIGIBILITY_TOKEN_FILE"`
@@ -111,4 +114,28 @@ func Load() (*Config, error) {
 	}
 
 	return &cfg, nil
+}
+
+type EligibilityApp struct {
+	Name      string `json:"name"`
+	Origin    string `json:"origin"`
+	Subnet    string `json:"subnet"`
+	TokenFile string `json:"token_file"`
+	Port      uint16 `json:"port,omitempty"`
+}
+
+func (cfg *Config) EligibilityListeners() ([]EligibilityApp, error) {
+	var apps []EligibilityApp
+	if cfg.EligibilityApps != "" {
+		d := json.NewDecoder(strings.NewReader(cfg.EligibilityApps))
+		d.DisallowUnknownFields()
+		if d.Decode(&apps) != nil || apps == nil || d.Decode(new(any)) != io.EOF {
+			return nil, fmt.Errorf("invalid ELIGIBILITY_APPS array")
+		}
+	}
+	// Keep existing Compose and Swarm settings compatible during migration.
+	if cfg.WatchtowerOrigin != "" || cfg.WatchtowerSubnet != "" || cfg.WatchtowerTokenFile != "" {
+		apps = append(apps, EligibilityApp{Name: "watchtower", Origin: cfg.WatchtowerOrigin, Subnet: cfg.WatchtowerSubnet, TokenFile: cfg.WatchtowerTokenFile})
+	}
+	return apps, nil
 }

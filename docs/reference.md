@@ -6,6 +6,7 @@ and [AGENTS.md](../AGENTS.md) for architecture and development checks.
 - [Run without Compose](#run-without-compose)
 - [Device enrollment](#add-a-device), [users](#add-a-user), and [sessions](#manage-devices-and-sessions)
 - [Operations and Redis](#operational-notes)
+- [Private eligibility checks](#private-eligibility-checks)
 - [Caddy integration](#protect-apps-with-caddy)
 - [Image publishing](#publish-an-image), [health probes](#health-probes), and [logging](#logging)
 
@@ -521,6 +522,42 @@ background requests should establish the app session through top-level browser
 navigation first. App session lifetimes are bounded by the gateway's seven-day
 session. Sessions, codes, and flows are shared through Redis, so a handoff may
 start on one gateway replica and finish on another.
+
+## Private eligibility checks
+
+Background workers can check whether an account is enabled for an allowed app
+origin. With no entries configured, Gateway opens no eligibility listeners.
+Set `ELIGIBILITY_APPS` or `--eligibility-apps` to a JSON array, for example
+
+```json
+[
+  {
+    "name": "reports",
+    "origin": "https://reports.example.com",
+    "subnet": "10.20.0.0/28",
+    "token_file": "/run/secrets/reports_eligibility",
+    "port": 8081
+  }
+]
+```
+
+Give each app a dedicated private network and a distinct file containing
+32 random bytes encoded as hex. Keep the port private and out of public proxy
+routes. Each subnet must select exactly one private or loopback address on
+Gateway. The port defaults to 8081. Names must match `[a-z][a-z0-9_-]{0,62}`
+and be unique. Invalid entries or binding conflicts fail startup.
+
+Send `POST /internal/reports/eligible` on that listener with
+`Authorization: Bearer <file contents>` and JSON `{"owner":"<user UUID>"}`.
+The route uses the configured name. Gateway checks the configured exact origin
+against `FORWARD_AUTH_ORIGINS` and reads the current account state. Only 204
+permits work. A 403 denies it. Other responses and transport errors must also
+prevent work. The check issues no session or signed identity.
+
+Existing `WATCHTOWER_ORIGIN`, `WATCHTOWER_ELIGIBILITY_SUBNET` and
+`WATCHTOWER_ELIGIBILITY_TOKEN_FILE` settings still register the `watchtower`
+entry alongside any new apps. Remove all three when moving that entry into
+`ELIGIBILITY_APPS` to avoid a duplicate name.
 
 ## Publish an image
 
