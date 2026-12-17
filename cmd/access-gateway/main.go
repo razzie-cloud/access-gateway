@@ -49,6 +49,14 @@ func run() error {
 		return err
 	}
 	defer s.Close()
+	stopEligibility, err := s.StartWatchtower(app.WatchtowerConfig{
+		Origin: cfg.WatchtowerOrigin, Subnet: cfg.WatchtowerSubnet,
+		TokenFile: cfg.WatchtowerTokenFile,
+	})
+	if err != nil {
+		return logging.Wrap("watchtower_eligibility", err)
+	}
+	defer stopEligibility()
 
 	slog.Info("Server listening", "event", "server.listening", "address", addr)
 	if err := s.ListenAndServe(); err != nil {

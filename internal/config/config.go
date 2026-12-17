@@ -12,6 +12,9 @@ import (
 )
 
 type Config struct {
+	WatchtowerOrigin     string `arg:"--watchtower-origin,env:WATCHTOWER_ORIGIN"`
+	WatchtowerSubnet     string `arg:"--watchtower-eligibility-subnet,env:WATCHTOWER_ELIGIBILITY_SUBNET"`
+	WatchtowerTokenFile  string `arg:"--watchtower-eligibility-token-file,env:WATCHTOWER_ELIGIBILITY_TOKEN_FILE"`
 	BrokerTokenFile      string `arg:"--broker-token-file,env:BROKER_TOKEN_FILE"`
 	BrokerCAFile         string `arg:"--broker-ca-file,env:BROKER_CA_FILE"`
 	HomeOrigin           string `arg:"--home-origin,env:HOME_ORIGIN" help:"Default destination after direct sign-in; must be an allowed forward-auth app origin"`
